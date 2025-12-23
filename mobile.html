@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#111111"/>
+<title>Break & Loading Mobile</title>
+
+<link rel="manifest" href="manifest.mobile.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+:root{
+  --bg:#0b0b0c; --card:#121214; --muted:#9aa0a6; --text:#f2f3f5;
+  --border:#2a2b2f; --accent:#4f8cff; --good:#1db954; --warn:#ffb020;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+header{position:sticky;top:0;z-index:5;padding:12px;
+background:rgba(11,11,12,.95);border-bottom:1px solid var(--border)}
+.tabs{display:flex;gap:8px;overflow:auto}
+.tab{border:1px solid var(--border);background:rgba(255,255,255,.03);
+color:var(--text);border-radius:999px;padding:8px 12px;font-size:13px}
+.tab.active{background:rgba(79,140,255,.2);border-color:rgba(79,140,255,.5)}
+main{padding:12px}
+.card{background:var(--card);border:1px solid var(--border);
+border-radius:14px;padding:12px;margin-bottom:10px}
+.mark{font-size:18px;font-weight:900}
+.meta{color:var(--muted);font-size:12px}
+.btn{border:1px solid rgba(79,140,255,.5);
+background:rgba(79,140,255,.2);color:var(--text);
+border-radius:10px;padding:8px 12px;font-size:13px}
+.section{display:none}.section.active{display:block}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);
+display:none;align-items:flex-end;padding:10px}
+.overlay.show{display:flex}
+.sheet{background:var(--card);border:1px solid var(--border);
+border-radius:18px;width:100%;max-height:90vh;overflow:auto;padding:12px}
+label{font-size:11px;color:var(--muted)}
+input,select{width:100%;padding:10px;border-radius:10px;
+border:1px solid var(--border);background:rgba(255,255,255,.03);color:var(--text)}
+</style>
+</head>
+<body>
+
+<header>
+  <div style="font-weight:900">Break & Loading – Mobile</div>
+  <div class="tabs" style="margin-top:10px">
+    <button class="tab active" onclick="switchTab('break')">Break</button>
+    <button class="tab" onclick="switchTab('loading')">Loading</button>
+    <button class="tab" onclick="switchTab('calendar')">Calendar</button>
+    <button class="tab" onclick="switchTab('warehouse')">Warehouse</button>
+  </div>
+</header>
+
+<main>
+  <section id="break" class="section active"></section>
+  <section id="loading" class="section"></section>
+  <section id="calendar" class="section"></section>
+  <section id="warehouse" class="section"></section>
+</main>
+
+<div id="overlay" class="overlay" onclick="closeEditor(event)">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <h3 id="editTitle">Edit</h3>
+    <div id="editBody"></div>
+    <button class="btn" onclick="saveEditor()">Save</button>
+  </div>
+</div>
+
+<script>
+const API_BASE='https://script.google.com/macros/s/AKfycbw10SBKQxATzLp_lU07B0K5OaeGf4OpF8PDF4byihFQ0QXsFM0lLQY5OC3awPI8c-PP9g/exec';
+let marks=[];let editorRef=null;let editorMode=null;
+
+function switchTab(id){
+ document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+ document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ [...document.querySelectorAll('.tab')].find(b=>b.textContent.toLowerCase()==id).classList.add('active');
+}
+
+async function loadAll(){
+ const r=await fetch(API_BASE+'?action=loadAll');
+ const d=await r.json();
+ marks=d.marks||[];
+ render();
+}
+function render(){
+ renderList('break', m=>!m.cleared);
+ renderList('loading', m=>m.cleared && m.loadingStatus!=='Loaded');
+}
+function renderList(id,filter){
+ const el=document.getElementById(id);
+ const items=marks.filter(filter);
+ el.innerHTML=items.map(m=>`
+  <div class="card">
+    <div class="mark">${m.mark}</div>
+    <div class="meta">Order ${m.orderId} · ${m.baleCount} bales</div>
+    <button class="btn" onclick="openEditor('${m.id||m.mark}','${id}')">Edit</button>
+  </div>`).join('');
+}
+function openEditor(ref,mode){
+ editorRef=ref;editorMode=mode;
+ const m=marks.find(x=>String(x.id||x.mark)===String(ref));
+ document.getElementById('editTitle').textContent='Edit '+m.mark;
+ document.getElementById('editBody').innerHTML=`
+  <label>Location</label><input id="ed_location" value="${m.location||''}">
+  <label>Date To Load</label><input id="ed_dateToLoad" type="date" value="${m.dateToLoad||''}">
+ `;
+ document.getElementById('overlay').classList.add('show');
+}
+function closeEditor(){document.getElementById('overlay').classList.remove('show')}
+async function saveEditor(){
+ const m=marks.find(x=>String(x.id||x.mark)===String(editorRef));
+ m.location=document.getElementById('ed_location').value;
+ m.dateToLoad=document.getElementById('ed_dateToLoad').value;
+ await fetch(API_BASE+'?action=updateOne',{method:'POST',body:JSON.stringify(m)});
+ closeEditor();loadAll();
+}
+loadAll();
+</script>
+</body>
+</html>
